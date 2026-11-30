@@ -23,6 +23,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +58,38 @@ jobs:
       #
       #   - name: Verificar
       #     run: npm test
+
+      # El puerto 22 del servidor está cerrado a internet: el deploy lo abre sólo
+      # para la IP de este runner y lo cierra al final, aunque falle. Las
+      # credenciales de AWS son temporales (OIDC) y no se exportan al entorno,
+      # para no mezclarse con las AWS_* que el deploy escribe en el .env.
+      - name: Credenciales de AWS para abrir el SSH
+        id: aws_ssh
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::520941608915:role/github-deploy-ssh
+          aws-region: sa-east-1
+          output-credentials: true
+          output-env-credentials: false
+
+      - name: Abrir SSH para este runner
+        id: ssh_open
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws_ssh.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws_ssh.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws_ssh.outputs.aws-session-token }}
+          AWS_DEFAULT_REGION: sa-east-1
+        run: |
+          IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          echo "ip=$IP" >> "$GITHUB_OUTPUT"
+          # Si otro deploy ya la abrió para la misma IP, no se marca como propia
+          # para no cerrársela a ese otro deploy.
+          if aws ec2 authorize-security-group-ingress --group-id sg-0c6b5f5a1d1dc0e72 \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$IP/32,Description=deploy-${{ github.run_id }}}]"; then
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+          # Que la regla se aplique antes de conectarse.
+          sleep 5
 
       - name: Preparar clave SSH
         run: |
@@ -122,3 +157,14 @@ jobs:
              echo "----- últimas 80 líneas de camionex-back -----"
              pm2 logs camionex-back --lines 80 --nostream || true
              exit 1'
+
+      - name: Cerrar SSH
+        if: always() && steps.ssh_open.outputs.created == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws_ssh.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws_ssh.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws_ssh.outputs.aws-session-token }}
+          AWS_DEFAULT_REGION: sa-east-1
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id sg-0c6b5f5a1d1dc0e72 \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${{ steps.ssh_open.outputs.ip }}/32}]"
