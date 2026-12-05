@@ -26,6 +26,13 @@ import { TwoFactorService } from './two-factor.service';
 import { mfaSetupRequired } from './session-state';
 import { SessionTokenPayload } from './guard/auth.guard';
 import { runAsSystem } from 'src/common/tenant/tenant-context';
+import { StorageService } from 'src/common/storage/storage.service';
+
+/**
+ * Vigencia del link de la foto de perfil. El front lo guarda con la sesión y lo
+ * renueva en cada `GET /auth/session`; vencido, muestra el avatar por defecto.
+ */
+const AVATAR_URL_TTL = 12 * 60 * 60;
 
 /**
  * Motivo de rechazo del login cuando falta confirmar la casilla.
@@ -85,7 +92,22 @@ export class AuthService {
     private readonly limitsService: LimitsService,
     private readonly email: EmailService,
     private readonly twoFactor: TwoFactorService,
+    private readonly storage: StorageService,
   ) {}
+
+  /**
+   * Link temporal a la foto de perfil. El bucket es privado: la key sola no
+   * sirve para mostrarla. Si S3 falla, la sesión sigue sin foto.
+   */
+  private async avatarUrl(key?: string | null): Promise<string | null> {
+    if (!key) return null;
+    try {
+      return await this.storage.getPresignedUrl(key, AVATAR_URL_TTL);
+    } catch (err) {
+      this.logger.warn(`No se pudo firmar la foto de perfil: ${(err as Error).message}`);
+      return null;
+    }
+  }
 
   // ── Confirmación de la casilla ───────────────────────────────────────────
 
@@ -205,6 +227,7 @@ export class AuthService {
       account: {
         mustChangePassword: !!user.mustChangePassword,
         mfaSetupRequired: !!user.mfaSetupRequired,
+        avatar: await this.avatarUrl((await this.usersService.findOneById(user.id))?.profileImage),
       },
     };
   }
@@ -342,7 +365,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         role: user.role,
-        avatar: user.profileImage,
+        avatar: await this.avatarUrl(user.profileImage),
         isTemplateDark: user.isTemplateDark,
         mustChangePassword: !!user.mustChangePassword,
         mfaEnabled: !!user.totpEnabledAt,

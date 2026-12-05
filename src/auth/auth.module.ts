@@ -7,11 +7,14 @@ import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
 import { CompaniesModule } from 'src/companies/companies.module';
 import { NotificationsModule } from 'src/notifications/notifications.module';
+import { StorageModule } from 'src/common/storage/storage.module';
 
 @Module({
   imports: [
     forwardRef(() => UsersModule),
     ConfigModule,
+    // La foto de perfil viaja como link temporal (el bucket es privado).
+    StorageModule,
     // `GET /auth/session` devuelve la empresa junto con su plan.
     forwardRef(() => CompaniesModule),
     // El mail de confirmación de la casilla. Circular porque
