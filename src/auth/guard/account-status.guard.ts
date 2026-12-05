@@ -34,7 +34,7 @@ const LISTA_BLANCA = [
  * | `ACTIVE`    | Completo                                        |
  * | `DEFAULTER` | Completo (el front muestra el aviso de deuda)   |
  * | `BLOCKED`   | **Sólo lectura**, más la lista blanca           |
- * | `CANCELLED` | Sin acceso                                      |
+ * | `CANCELLED` | Sin acceso, salvo descargar sus datos (Mis datos) |
  *
  * El estado se lee de la base y no del token: el JWT dura un día y dejaría a una
  * empresa bloqueada operando hasta que expire, o a una que acaba de pagar sin
@@ -67,6 +67,10 @@ export class AccountStatusGuard implements CanActivate {
         return true;
 
       case CompanyStatus.CANCELLED:
+        // Dada de baja igual puede llevarse sus datos (auditoría 3.4).
+        if ((request.originalUrl ?? request.url ?? '').startsWith('/api/v1/data-export')) {
+          return true;
+        }
         throw new ForbiddenException({
           message:
             'La cuenta está dada de baja. Escribinos si querés reactivarla.',

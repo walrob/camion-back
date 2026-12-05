@@ -1,0 +1,23 @@
+# Avisos de dependencias con vulnerabilidades o desactualizadas. Los PRs van a
+# `dev` (donde se trabaja), no a `main`, que es la rama del deploy; se revisan
+# y se prueban como cualquier cambio antes de mergear.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Argentina/Buenos_Aires
+    open-pull-requests-limit: 5
+    groups:
+      # Parches y menores juntos en un solo PR; las mayores, de a una.
+      menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly

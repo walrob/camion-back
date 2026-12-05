@@ -374,6 +374,106 @@ export class SuperadminService {
     });
   }
 
+  /**
+   * Ficha de soporte de una empresa (auditoría 3.1): reemplaza a la
+   * impersonación. Responde "¿qué le pasa a este cliente?" sin ver sus datos
+   * de operación: nada de legajos, documentos, viajes ni personas fuera de los
+   * usuarios del sistema.
+   *
+   * Armada con **lista blanca** de campos: un campo nuevo en la entidad no
+   * aparece acá hasta que alguien lo agregue a propósito. Las credenciales y
+   * datos fiscales salen sólo como sí/no. Cada consulta queda en el audit log
+   * (lo hace el controlador).
+   */
+  async fichaDeSoporte(companyId: string) {
+    return runAsSystem(async () => {
+      const c = await this.companiesRepository.findOne({
+        where: { id: companyId },
+        relations: { plan: true },
+      });
+      if (!c) throw new NotFoundException('Empresa no encontrada.');
+
+      const contar = async (tabla: string, extra = '') => {
+        const [{ n }] = await this.companiesRepository.query(
+          `SELECT COUNT(*) AS n FROM \`${tabla}\` WHERE \`companyId\` = ? AND \`deletedAt\` IS NULL ${extra}`,
+          [companyId],
+        );
+        return Number(n);
+      };
+      const hace30 = 'AND `createdAt` >= (NOW() - INTERVAL 30 DAY)';
+
+      const [camiones, choferes, legajos, viajes, viajes30, checklists30, documentos] =
+        await Promise.all([
+          contar('trucks'),
+          contar('drivers'),
+          contar('employees'),
+          contar('trips'),
+          contar('trips', hace30),
+          contar('checklists', hace30),
+          contar('documents'),
+        ]);
+
+      const usuarios = await this.usersRepository.find({
+        where: { companyId },
+        select: [
+          'id',
+          'name',
+          'email',
+          'role',
+          'blocked',
+          'isActive',
+          'emailVerifiedAt',
+          'lastConnection',
+          'mustChangePassword',
+          'totpEnabledAt',
+          'createdAt',
+        ],
+        order: { role: 'ASC', name: 'ASC' },
+      });
+
+      return {
+        empresa: {
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          status: c.status,
+          createdAt: c.createdAt,
+          trialEndsAt: c.trialEndsAt,
+          cancelledAt: c.cancelledAt,
+          defaultedAt: c.defaultedAt,
+          onboardingStep: c.onboardingStep,
+          billingDay: c.billingDay,
+          plan: c.plan ? { code: c.plan.code, name: c.plan.name } : null,
+          scheduledEffectiveAt: c.scheduledEffectiveAt,
+          storageGbUsados: Math.round((Number(c.storageBytesUsed) / GB) * 100) / 100,
+          storageAddon: c.storageAddon,
+        },
+        // Sólo si están cargados: el valor no le sirve a soporte.
+        configuracion: {
+          tieneCuit: !!c.cuit,
+          tieneDatosDeFacturacion: !!(c.invoiceName && c.invoiceCuit),
+          tieneLogo: !!c.logoUrl,
+          debitoAutomaticoMp: !!c.mpPreapprovalId,
+          estadoDebitoMp: c.mpPreapprovalStatus,
+        },
+        uso: { camiones, choferes, legajos, viajes, viajes30, checklists30, documentos },
+        usuarios: usuarios.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          blocked: !!u.blocked,
+          isActive: u.isActive,
+          emailVerificado: !!u.emailVerifiedAt,
+          contraseñaTemporal: !!u.mustChangePassword,
+          dosPasos: !!u.totpEnabledAt,
+          lastConnection: u.lastConnection,
+          createdAt: u.createdAt,
+        })),
+      };
+    });
+  }
+
   /** Cambia el estado comercial de una empresa. */
   async cambiarEstado(companyId: string, estado: CompanyStatus) {
     if (!Object.values(CompanyStatus).includes(estado)) {

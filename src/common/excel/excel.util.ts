@@ -2,6 +2,34 @@ import { BadRequestException, StreamableFile } from '@nestjs/common';
 import { Response } from 'express';
 import * as XLSX from 'xlsx';
 
+/**
+ * Neutraliza textos que una planilla podría tomar como fórmula (auditoría
+ * 2.7, "CSV/formula injection"): un nombre de chofer o una nota que empiece con
+ * `=`, `+`, `-`, `@`, tab o retorno de carro se exporta con un apóstrofo
+ * adelante. Lo cargan usuarios de la empresa y lo abre otro, a veces después de
+ * convertirlo a CSV, donde la fórmula sí se ejecuta.
+ *
+ * Los números quedan como están (son celdas numéricas), y también los textos
+ * que son un número con signo ("-12,5") o un guion solo, que no son fórmulas.
+ */
+export function neutralizeFormula(value: unknown): unknown {
+  if (typeof value !== 'string' || value.length < 2) return value;
+  if (!/^[=+\-@\t\r]/.test(value)) return value;
+  if (/^[+-]?\d+([.,]\d+)*$/.test(value.trim())) return value;
+  return `'${value}`;
+}
+
+/** `json_to_sheet` con los textos neutralizados. Usar siempre éste. */
+export function safeJsonToSheet<T extends Record<string, unknown>>(
+  rows: T[],
+  opts?: XLSX.JSON2SheetOpts,
+): XLSX.WorkSheet {
+  const limpias = rows.map((row) =>
+    Object.fromEntries(Object.entries(row).map(([k, v]) => [k, neutralizeFormula(v)])),
+  );
+  return XLSX.utils.json_to_sheet(limpias, opts);
+}
+
 export const EXCEL_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -58,7 +86,7 @@ function appendSheet(wb: XLSX.WorkBook, sheet: ExcelSheet) {
   const normalized = sheet.rows.map((row) =>
     Object.fromEntries(sheet.columns.map((col) => [col, row[col] ?? ''])),
   );
-  const ws = XLSX.utils.json_to_sheet(normalized, { header: sheet.columns });
+  const ws = safeJsonToSheet(normalized, { header: sheet.columns });
   ws['!cols'] = columnWidths(sheet.rows, sheet.columns);
   // Deja fija la fila de encabezados al desplazarse.
   ws['!freeze'] = { xSplit: 0, ySplit: 1 };

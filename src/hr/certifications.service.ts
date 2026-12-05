@@ -126,7 +126,7 @@ export class CertificationsService {
   async getFileUrl(id: string): Promise<{ url: string }> {
     const cert = await this.findOne(id);
     if (!cert.fileKey) return { url: '' };
-    const url = await this.storageService.getPresignedUrl(cert.fileKey, 300);
+    const url = await this.storageService.getPresignedUrl(cert.fileKey, 60);
     return { url };
   }
 

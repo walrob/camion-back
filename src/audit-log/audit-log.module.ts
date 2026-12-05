@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLog } from './entities/audit-log.entity';
 import { AuditLogService } from './audit-log.service';
 import { AuditLogController } from './audit-log.controller';
+import { AuditLogInterceptor } from './audit-log.interceptor';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from 'src/auth/auth.module';
 
 /**
@@ -19,7 +21,9 @@ import { AuthModule } from 'src/auth/auth.module';
 @Module({
   imports: [TypeOrmModule.forFeature([AuditLog]), forwardRef(() => AuthModule)],
   controllers: [AuditLogController],
-  providers: [AuditLogService],
+  // El interceptor registra todas las escrituras y las lecturas sensibles
+  // (auditoría 3.2).
+  providers: [AuditLogService, { provide: APP_INTERCEPTOR, useClass: AuditLogInterceptor }],
   exports: [AuditLogService],
 })
 export class AuditLogModule {}

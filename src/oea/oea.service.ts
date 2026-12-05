@@ -1,11 +1,15 @@
+import { oeaSeal, SEAL_VERSION, sealStatus, SealStatus } from 'src/common/utils/seal.util';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
+  OnApplicationBootstrap,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
+import { runAsSystem } from 'src/common/tenant/tenant-context';
 import { IPaginationOptions, Pagination } from 'nestjs-typeorm-paginate';
 import { OeaInspection } from './entities/oea-inspection.entity';
 import { OeaInspectionItem } from './entities/oea-inspection-item.entity';
@@ -52,7 +56,8 @@ const OEA_RESULT_LABELS: Record<string, string> = {
 };
 
 @Injectable()
-export class OeaService {
+export class OeaService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(OeaService.name);
   constructor(
     @InjectRepository(OeaInspection)
     private readonly inspectionsRepository: Repository<OeaInspection>,
@@ -400,7 +405,45 @@ export class OeaService {
     inspection.signedAt = new Date();
     inspection.result = dto.result ?? this.resolveResult(inspection.items);
     inspection.updatedBy = user.id;
-    return this.inspectionsRepository.save(inspection);
+    const firmada = await this.inspectionsRepository.save(inspection);
+    await this.sellar(firmada.id);
+    return this.findOne(firmada.id);
+  }
+
+  /** Guarda el sello de integridad sobre lo que quedó en la base (auditoría 3.3). */
+  /**
+   * Sella al arrancar las firmadas antes de que existiera el sello. Idempotente:
+   * sólo toca las que no tienen. Prueba que no cambien de acá en adelante, no
+   * lo que haya pasado antes.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    await runAsSystem(async () => {
+      try {
+        const pendientes = await this.inspectionsRepository.find({
+          select: { id: true },
+          where: { signedAt: Not(IsNull()), contentHash: IsNull() },
+        });
+        for (const { id } of pendientes) await this.sellar(id);
+        if (pendientes.length) this.logger.warn(`Sello de integridad: ${pendientes.length} planillas OEA firmadas antes del sello, selladas ahora.`);
+      } catch (error) {
+        this.logger.error(`No se pudieron sellar las planillas OEA pendientes: ${(error as Error).message}`);
+      }
+    });
+  }
+
+  async sellar(id: string): Promise<void> {
+    const guardada = await this.findOne(id);
+    if (!guardada.signedAt) return;
+    await this.inspectionsRepository.update(id, {
+      contentHash: oeaSeal(guardada),
+      hashVersion: SEAL_VERSION,
+    });
+  }
+
+  /** Recalcula el sello y lo compara con el guardado. */
+  async integridad(id: string): Promise<SealStatus> {
+    const o = await this.findOne(id);
+    return sealStatus(o.contentHash, o.hashVersion, oeaSeal(o, o.hashVersion ?? SEAL_VERSION));
   }
 
   async remove(id: string, user: ActiveUserInterface) {

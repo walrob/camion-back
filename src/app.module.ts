@@ -4,7 +4,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { AppThrottlerGuard } from './common/throttler/app-throttler.guard';
+import {
+  AppThrottlerGuard,
+  THROTTLE_LAYERS,
+} from './common/throttler/app-throttler.guard';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
@@ -37,6 +40,8 @@ import { InvitesModule } from './invites/invites.module';
 import { MpPaymentsModule } from './mp-payments/mp-payments.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { SuperadminModule } from './superadmin/superadmin.module';
+import { DataExportModule } from './data-export/data-export.module';
+import { TrashModule } from './trash/trash.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { SettingsModule } from './settings/settings.module';
 import { CatalogsModule } from './catalogs/catalogs.module';
@@ -58,7 +63,7 @@ import { TenantContextMiddleware } from './common/tenant/tenant-context.middlewa
     // —sesión o IP— lo decide `AppThrottlerGuard`, que además es lo que hace que
     // esta configuración tenga efecto: sin el APP_GUARD de más abajo, el módulo
     // no intercepta ningún request.
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot(THROTTLE_LAYERS),
 
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
@@ -149,6 +154,10 @@ import { TenantContextMiddleware } from './common/tenant/tenant-context.middlewa
     // Global: monedas y cotizaciones para los viajes internacionales.
     CurrenciesModule,
     SuperadminModule,
+    // Mis datos (auditoría 3.4): fuera del gating por plan.
+    DataExportModule,
+    // Papelera: recuperar lo borrado (auditoría 3.3, G4).
+    TrashModule,
   ],
   controllers: [],
   providers: [

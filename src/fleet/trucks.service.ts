@@ -1,3 +1,5 @@
+import { Fleet } from './entities/fleet.entity';
+import { assertOwned } from 'src/common/tenant/assert-owned.util';
 import {
   BadRequestException,
   Injectable,
@@ -19,10 +21,13 @@ export class TrucksService {
   constructor(
     @InjectRepository(Truck)
     private readonly trucksRepository: Repository<Truck>,
+    @InjectRepository(Fleet)
+    private readonly fleetsRepository: Repository<Fleet>,
   ) {}
 
   async create(dto: CreateTruckDto, user: ActiveUserInterface): Promise<Truck> {
     await this.assertPlateAvailable(dto.plate);
+    await assertOwned(this.fleetsRepository, dto.fleetId, 'La flota');
     const truck = this.trucksRepository.create({ ...dto, createdBy: user.id });
     return this.trucksRepository.save(truck);
   }
@@ -66,6 +71,7 @@ export class TrucksService {
     if (dto.plate && dto.plate !== truck.plate) {
       await this.assertPlateAvailable(dto.plate);
     }
+    await assertOwned(this.fleetsRepository, dto.fleetId, 'La flota');
     Object.assign(truck, dto, { updatedBy: user.id });
     return this.trucksRepository.save(truck);
   }

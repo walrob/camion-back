@@ -1,6 +1,28 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ISendMailOptions, MailerService } from '@nestjs-modules/mailer';
 
+/**
+ * Escapa texto cargado por usuarios (nombres de empresa, de personas) antes de
+ * meterlo en el HTML de un email: sin esto, un nombre con etiquetas arma links
+ * o formularios dentro de un correo que sale firmado por CamioNex.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Fecha y hora de Argentina para los avisos de seguridad. */
+const fechaHora = (fecha: Date) =>
+  fecha.toLocaleString('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
@@ -488,7 +510,7 @@ export class EmailService {
         color: '#0b57d0',
         cuerpo: `
           <p style="font-size: 16px; color: #333;">
-            ${datos.nombre ? `Hola ${datos.nombre}: ` : ''}tu cuenta de CamioNex
+            ${datos.nombre ? `Hola ${escapeHtml(datos.nombre)}: ` : ''}tu cuenta de CamioNex
             ya está creada. Falta un solo paso.
           </p>
           <p style="font-size: 14px; color: #555;">
@@ -524,12 +546,12 @@ export class EmailService {
       to,
       subject: `${datos.empresa} te invitó a CamioNex`,
       html: this.plantilla({
-        titulo: `Te sumaron a ${datos.empresa}`,
+        titulo: `Te sumaron a ${escapeHtml(datos.empresa)}`,
         color: '#0b57d0',
         cuerpo: `
           <p style="font-size: 16px; color: #333;">
-            ${datos.invitadoPor ? `${datos.invitadoPor} te` : 'Te'} invitó a
-            usar CamioNex con <strong>${datos.empresa}</strong>, con el perfil
+            ${datos.invitadoPor ? `${escapeHtml(datos.invitadoPor)} te` : 'Te'} invitó a
+            usar CamioNex con <strong>${escapeHtml(datos.empresa)}</strong>, con el perfil
             de <strong>${datos.rol}</strong>.
           </p>
           <p style="font-size: 14px; color: #555;">
@@ -537,6 +559,132 @@ export class EmailService {
             <strong>${this.fecha(datos.expiresAt)}</strong>.
           </p>`,
         cta: { texto: 'Aceptar la invitación', url: link },
+      }),
+    });
+  }
+
+  // ─────────────────── Avisos de seguridad (auditoría 3.8) ─────────────────
+
+  private get linkRecuperar(): string {
+    return `${process.env.FRONT_URL}/auth/forgot-password`;
+  }
+
+  private avisoSiNoFuisteVos(): string {
+    return `<p style="font-size: 14px; color: #8a4b00; background: #fff4e5; padding: 12px; border-radius: 6px;">
+      Si no fuiste vos, restablecé la contraseña ahora y avisale al administrador de tu empresa.
+    </p>`;
+  }
+
+  async sendPasswordChanged(to: string) {
+    await this.despachar({
+      to,
+      subject: 'Cambiaste tu contraseña de CamioNex',
+      html: this.plantilla({
+        titulo: 'Tu contraseña cambió',
+        color: '#0b57d0',
+        cuerpo: `
+          <p style="font-size: 16px; color: #333;">
+            La contraseña de tu cuenta se cambió el ${fechaHora(new Date())} (hora de Argentina).
+            Se cerraron las sesiones abiertas en otros dispositivos.
+          </p>
+          ${this.avisoSiNoFuisteVos()}`,
+        cta: { texto: 'Restablecer la contraseña', url: this.linkRecuperar },
+      }),
+    });
+  }
+
+  async sendTwoFactorChanged(to: string, activada: boolean) {
+    const cuando = `El ${fechaHora(new Date())} (hora de Argentina)`;
+    await this.despachar({
+      to,
+      subject: activada
+        ? 'Activaste la verificación en dos pasos de CamioNex'
+        : 'Desactivaste la verificación en dos pasos de CamioNex',
+      html: this.plantilla({
+        titulo: activada
+          ? 'Verificación en dos pasos activada'
+          : 'Verificación en dos pasos desactivada',
+        color: '#0b57d0',
+        cuerpo: `
+          <p style="font-size: 16px; color: #333;">
+            ${
+              activada
+                ? `${cuando} activaste la verificación en dos pasos. Desde ahora, para entrar te vamos a pedir también el código de tu app de autenticación. Guardá los códigos de recuperación en un lugar seguro.`
+                : `${cuando} se desactivó la verificación en dos pasos. Desde ahora sólo se pide la contraseña para entrar.`
+            }
+          </p>
+          ${this.avisoSiNoFuisteVos()}`,
+        cta: { texto: 'Restablecer la contraseña', url: this.linkRecuperar },
+      }),
+    });
+  }
+
+  async sendLoginLocked(to: string, datos: { hasta: Date; intentos: number }) {
+    await this.despachar({
+      to,
+      subject: 'Frenamos varios intentos de ingresar a tu cuenta',
+      html: this.plantilla({
+        titulo: 'Trabamos el ingreso a tu cuenta por un rato',
+        color: '#b3261e',
+        cuerpo: `
+          <p style="font-size: 16px; color: #333;">
+            Hubo ${datos.intentos} intentos seguidos de ingresar a tu cuenta con una contraseña
+            incorrecta. Para protegerla, el ingreso queda trabado hasta el
+            ${fechaHora(datos.hasta)} (hora de Argentina).
+          </p>
+          <p style="font-size: 14px; color: #555;">
+            Si fuiste vos y no recordás la contraseña, restablecela: eso destraba el ingreso en el
+            momento. Si no fuiste vos, nadie entró; igual conviene elegir una contraseña larga que
+            no uses en otros sitios.
+          </p>`,
+        cta: { texto: 'Restablecer la contraseña', url: this.linkRecuperar },
+      }),
+    });
+  }
+
+  async sendAdminGranted(
+    to: string,
+    datos: { empresa: string; nombre: string; email: string; porQuien?: string | null },
+  ) {
+    const quien = `${escapeHtml(datos.nombre)} (${escapeHtml(datos.email)})`;
+    const por = datos.porQuien ? ` Lo hizo ${escapeHtml(datos.porQuien)}.` : '';
+    await this.despachar({
+      to,
+      subject: `Hay un administrador nuevo en ${datos.empresa}`,
+      html: this.plantilla({
+        titulo: 'Administrador nuevo',
+        color: '#0b57d0',
+        cuerpo: `
+          <p style="font-size: 16px; color: #333;">
+            ${quien} ahora es administrador de <strong>${escapeHtml(datos.empresa)}</strong> en
+            CamioNex: puede ver y cambiar todo, también los usuarios.${por}
+          </p>
+          <p style="font-size: 14px; color: #555;">Si no lo esperabas, revisá el equipo de la empresa.</p>`,
+        cta: { texto: 'Ver el equipo', url: `${process.env.FRONT_URL}/admin/equipo` },
+      }),
+    });
+  }
+
+  async sendDataExportDone(
+    to: string,
+    datos: { empresa: string; porQuien: string; fecha: Date },
+  ) {
+    await this.despachar({
+      to,
+      subject: `Se descargaron todos los datos de ${datos.empresa}`,
+      html: this.plantilla({
+        titulo: 'Exportación completa de datos',
+        color: '#0b57d0',
+        cuerpo: `
+          <p style="font-size: 16px; color: #333;">
+            ${escapeHtml(datos.porQuien)} descargó la exportación completa de los datos de
+            <strong>${escapeHtml(datos.empresa)}</strong> el ${fechaHora(datos.fecha)}
+            (hora de Argentina).
+          </p>
+          <p style="font-size: 14px; color: #555;">
+            Te avisamos cada vez que pasa. Si no lo esperabas, revisá quién tiene el rol de
+            administrador.
+          </p>`,
       }),
     });
   }

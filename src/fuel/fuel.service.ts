@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { IPaginationOptions, Pagination } from 'nestjs-typeorm-paginate';
 import * as XLSX from 'xlsx';
+import { safeJsonToSheet } from 'src/common/excel/excel.util';
 import { FuelRecord } from './entities/fuel-record.entity';
 import { Truck } from 'src/fleet/entities/truck.entity';
 import { CreateFuelRecordDto } from './dto/create-fuel-record.dto';
@@ -453,7 +454,7 @@ export class FuelService {
 
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet([
+      safeJsonToSheet([
         { Indicador: 'Litros totales', Valor: r.totalLiters },
         { Indicador: 'Costo total', Valor: r.totalCost },
         { Indicador: 'Cargas', Valor: r.loads },
@@ -468,7 +469,7 @@ export class FuelService {
 
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         r.byTruck.map((t) => ({
           Camion: t.plate,
           Cargas: t.loads,
@@ -490,7 +491,7 @@ export class FuelService {
 
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         r.byDriver.map((d) => ({
           Chofer: d.driver,
           Cargas: d.loads,

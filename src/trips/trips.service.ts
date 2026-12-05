@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { IPaginationOptions, Pagination } from 'nestjs-typeorm-paginate';
 import * as XLSX from 'xlsx';
+import { safeJsonToSheet } from 'src/common/excel/excel.util';
 import { assertExportSize } from 'src/common/excel';
 import {
   PdfReport,
@@ -272,7 +273,7 @@ export class TripsService {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         trips.map((t) => ({
           Codigo: t.code,
           Estado: TRIP_STATUS_LABELS[t.status] ?? t.status,

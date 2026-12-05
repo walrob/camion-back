@@ -1,8 +1,10 @@
-import { IsEmail, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { Role } from 'src/common/enums/role.enum';
+import { IsEmail, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { COMPANY_ROLES, Role } from 'src/common/enums/role.enum';
+import { normalizeEmail } from 'src/common/utils/normalize-email';
 
 export class CreateInviteDto {
   @IsEmail({}, { message: 'El email no es válido.' })
+  @normalizeEmail()
   email: string;
 
   @IsOptional()
@@ -10,6 +12,6 @@ export class CreateInviteDto {
   @MaxLength(120)
   name?: string;
 
-  @IsEnum(Role, { message: 'Rol inválido.' })
+  @IsIn(COMPANY_ROLES, { message: 'Rol inválido.' })
   role: Role;
 }

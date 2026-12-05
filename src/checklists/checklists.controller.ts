@@ -84,6 +84,13 @@ export class ChecklistsController {
     return this.checklistsService.getByTrip(tripId);
   }
 
+  @Get(':id/integrity')
+  @Auth(...LECTURA)
+  @ApiOperation({ summary: 'Verifica el sello de integridad de una planilla firmada.' })
+  integrity(@Param('id') id: string) {
+    return this.checklistsService.integridad(id);
+  }
+
   @Get(':id')
   @Auth(...LECTURA)
   findOne(@Param('id') id: string) {

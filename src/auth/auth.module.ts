@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { UsersModule } from 'src/users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { TwoFactorService } from './two-factor.service';
 import { CompaniesModule } from 'src/companies/companies.module';
 import { NotificationsModule } from 'src/notifications/notifications.module';
 
@@ -27,9 +28,9 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, TwoFactorService],
   // `AuthService` se exporta para el alta pública de empresas: el mail de
   // confirmación de la casilla sale del mismo lugar que lo valida.
-  exports: [JwtModule, AuthService],
+  exports: [JwtModule, AuthService, TwoFactorService],
 })
 export class AuthModule {}

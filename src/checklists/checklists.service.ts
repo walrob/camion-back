@@ -1,11 +1,15 @@
+import { checklistSeal, SEAL_VERSION, sealStatus, SealStatus } from 'src/common/utils/seal.util';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
+  OnApplicationBootstrap,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
+import { runAsSystem } from 'src/common/tenant/tenant-context';
 import { Checklist } from './entities/checklist.entity';
 import { ChecklistItem } from './entities/checklist-item.entity';
 import { ChecklistCompanion } from './entities/checklist-companion.entity';
@@ -43,7 +47,8 @@ import { EmploymentStatus } from 'src/common/enums/employmentStatus.enum';
 const ENTIDAD_ITEM = 'checklist_item';
 
 @Injectable()
-export class ChecklistsService {
+export class ChecklistsService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(ChecklistsService.name);
   constructor(
     @InjectRepository(Checklist)
     private readonly checklistsRepository: Repository<Checklist>,
@@ -364,8 +369,9 @@ export class ChecklistsService {
     checklist.updatedBy = user.id;
 
     const firmado = await this.checklistsRepository.save(checklist);
+    await this.sellar(firmado.id);
     await this.avisarSiNoConforme(firmado, fallados);
-    return firmado;
+    return this.findOne(firmado.id);
   }
 
   /**
@@ -627,6 +633,46 @@ export class ChecklistsService {
       where: { tripId },
     });
     return checklist?.result === ChecklistResult.APPROVED;
+  }
+
+  /**
+   * Guarda el sello de integridad (auditoría 3.3). Se calcula sobre lo que
+   * quedó en la base, releído, para que la verificación posterior compare
+   * contra exactamente lo mismo.
+   */
+  /**
+   * Sella al arrancar las firmadas antes de que existiera el sello. Idempotente:
+   * sólo toca las que no tienen. Prueba que no cambien de acá en adelante, no
+   * lo que haya pasado antes.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    await runAsSystem(async () => {
+      try {
+        const pendientes = await this.checklistsRepository.find({
+          select: { id: true },
+          where: { signedAt: Not(IsNull()), contentHash: IsNull() },
+        });
+        for (const { id } of pendientes) await this.sellar(id);
+        if (pendientes.length) this.logger.warn(`Sello de integridad: ${pendientes.length} planillas de checklist firmadas antes del sello, selladas ahora.`);
+      } catch (error) {
+        this.logger.error(`No se pudieron sellar las planillas de checklist pendientes: ${(error as Error).message}`);
+      }
+    });
+  }
+
+  async sellar(id: string): Promise<void> {
+    const guardado = await this.findOne(id);
+    if (!guardado.signedAt) return;
+    await this.checklistsRepository.update(id, {
+      contentHash: checklistSeal(guardado),
+      hashVersion: SEAL_VERSION,
+    });
+  }
+
+  /** Recalcula el sello y lo compara con el guardado. */
+  async integridad(id: string): Promise<SealStatus> {
+    const c = await this.findOne(id);
+    return sealStatus(c.contentHash, c.hashVersion, checklistSeal(c, c.hashVersion ?? SEAL_VERSION));
   }
 
   async findOne(id: string): Promise<Checklist> {

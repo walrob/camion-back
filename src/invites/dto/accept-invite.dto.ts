@@ -1,4 +1,9 @@
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  PASSWORD_LENGTH_MESSAGE,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from 'src/auth/password-policy.util';
 
 export class AcceptInviteDto {
   @IsOptional()
@@ -7,7 +12,7 @@ export class AcceptInviteDto {
   name?: string;
 
   @IsString()
-  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
-  @MaxLength(72)
+  @MinLength(PASSWORD_MIN_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
+  @MaxLength(PASSWORD_MAX_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
   password: string;
 }

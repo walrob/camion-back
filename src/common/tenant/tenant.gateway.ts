@@ -2,6 +2,9 @@ import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { OnGatewayConnection } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { DataSource } from 'typeorm';
+import { verifySessionToken } from 'src/auth/guard/auth.guard';
+import { origenPermitido } from 'src/common/utils/origenes-permitidos';
 
 /**
  * Ruta HTTP por la que socket.io hace el handshake.
@@ -23,6 +26,16 @@ import { Server, Socket } from 'socket.io';
  * inalcanzable.
  */
 export const RUTA_SOCKET_IO = '/api/socket.io';
+
+/**
+ * CORS de los WebSockets: la misma lista que la API (auditoría 2.3). Antes era
+ * `origin: '*'`. Sin `Origin` (la app nativa) se acepta: igual exige token.
+ */
+export const CORS_SOCKETS = {
+  origin: (origin: string | undefined, callback: (err: Error | null, ok?: boolean) => void) =>
+    callback(null, !origin || origenPermitido(origin)),
+  credentials: true,
+};
 
 /** Sala de socket.io de una empresa. */
 export const salaDeEmpresa = (companyId: string): string =>
@@ -50,14 +63,15 @@ export abstract class TenantGateway implements OnGatewayConnection {
   protected abstract readonly server: Server;
   protected readonly logger = new Logger(this.constructor.name);
 
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly dataSource: DataSource,
+  ) {}
 
   async handleConnection(client: Socket): Promise<void> {
-    // El token puede venir por `auth` (recomendado) o por query, para clientes
-    // que no puedan usar el handshake de auth.
-    const token =
-      (client.handshake.auth?.token as string) ||
-      (client.handshake.query?.token as string);
+    // El token viene sólo en el handshake de `auth`. Por query string terminaba
+    // en los logs de nginx (auditoría 2.3).
+    const token = client.handshake.auth?.token as string | undefined;
 
     if (!token) {
       client.disconnect(true);
@@ -65,14 +79,16 @@ export abstract class TenantGateway implements OnGatewayConnection {
     }
 
     try {
-      const payload = await this.jwtService.verifyAsync(token);
-      if (!payload?.companyId) {
+      // Mismo control que la API: firma, versión de sesión y bloqueo. La
+      // empresa sale de la base, no del token.
+      const { state } = await verifySessionToken(this.jwtService, this.dataSource, token);
+      if (!state.companyId || state.mustChangePassword) {
         client.disconnect(true);
         return;
       }
-      client.data.companyId = payload.companyId;
-      client.data.userId = payload.id;
-      await client.join(salaDeEmpresa(payload.companyId));
+      client.data.companyId = state.companyId;
+      client.data.userId = state.id;
+      await client.join(salaDeEmpresa(state.companyId));
     } catch {
       client.disconnect(true);
     }

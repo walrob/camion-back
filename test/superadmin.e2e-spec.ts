@@ -262,67 +262,37 @@ describe('Superadmin', () => {
     });
   });
 
-  describe('R8.2 — la impersonación no permite escribir', () => {
-    let tokenImpersonado: string;
-
-    beforeAll(async () => {
+  describe('3.1 — ficha de soporte en lugar de impersonación', () => {
+    it('ya no se puede entrar a la cuenta del cliente', async () => {
       const res = await conSuper(
         'post',
         `/api/v1/superadmin/companies/${EMPRESA_B}/impersonate`,
-      ).send({ motivo: 'El cliente reporta que no ve sus viajes' });
-
-      expect(res.status).toBe(201);
-      tokenImpersonado = res.body.token;
+      ).send({ motivo: 'prueba' });
+      expect(res.status).toBe(404);
     });
 
-    const impersonado = (m: 'get' | 'post', url: string) =>
-      request(app.getHttpServer())
-        [m](url)
-        .set('Authorization', `Bearer ${tokenImpersonado}`);
-
-    it('permite LEER los datos del cliente', async () => {
-      const res = await impersonado('get', '/api/v1/trucks');
+    it('la ficha trae estado, uso y usuarios, sin datos de operación', async () => {
+      const res = await conSuper('get', `/api/v1/superadmin/companies/${EMPRESA_B}/support`);
       expect(res.status).toBe(200);
-      // Y ve los de la empresa suplantada, no los de otra.
-      const internos = res.body.items.map(
-        (t: { internalNumber: string }) => t.internalNumber,
-      );
-      expect(internos).toContain('INT-B');
+      expect(res.body.empresa.id).toBe(EMPRESA_B);
+      expect(typeof res.body.uso.camiones).toBe('number');
+      expect(Array.isArray(res.body.usuarios)).toBe(true);
+      // Lista blanca: ni contraseñas ni secretos, aunque vengan en la entidad.
+      const texto = JSON.stringify(res.body);
+      expect(texto).not.toMatch(/password|totpSecret|cuit"/i);
     });
 
-    it('RECHAZA cualquier escritura', async () => {
-      const res = await impersonado('post', '/api/v1/trucks').send({
-        plate: `IMP${Date.now() % 10000}`,
-      });
-      expect(res.status).toBe(403);
-      expect(res.body.error).toBe('IMPERSONATION_READ_ONLY');
-    });
-
-    it('el token declara que es una suplantación, para el banner del front', () => {
-      const payload = JSON.parse(
-        Buffer.from(tokenImpersonado.split('.')[1], 'base64').toString(),
-      );
-      expect(payload.impersonating).toBe(true);
-      expect(payload.impersonatedBy).toBeTruthy();
-      expect(payload.companyId).toBe(EMPRESA_B);
-    });
-
-    it('el token es de vida corta', () => {
-      const payload = JSON.parse(
-        Buffer.from(tokenImpersonado.split('.')[1], 'base64').toString(),
-      );
-      const duracionMin = (payload.exp - payload.iat) / 60;
-      expect(duracionMin).toBeLessThanOrEqual(30);
-    });
-
-    it('el inicio quedó auditado con el motivo', async () => {
+    it('cada consulta queda en el audit log con la empresa', async () => {
       const [log] = await ds.query(
         'SELECT * FROM `audit_logs` WHERE `action` = ? ORDER BY `createdAt` DESC LIMIT 1',
-        ['superadmin.impersonation_started'],
+        ['superadmin.viewed_support_sheet'],
       );
       expect(log.companyId).toBe(EMPRESA_B);
-      const meta = JSON.parse(log.metadata);
-      expect(meta.motivo).toContain('no ve sus viajes');
+    });
+
+    it('un admin de empresa no la puede pedir', async () => {
+      const res = await conAdmin('get', `/api/v1/superadmin/companies/${EMPRESA_B}/support`);
+      expect(res.status).toBe(403);
     });
   });
 });

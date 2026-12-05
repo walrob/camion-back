@@ -28,14 +28,14 @@ export class InvitesController {
    * Limitada por IP: el token es la credencial y no conviene dejar probarlo.
    */
   @Get('token/:token')
-  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  @Throttle({ medium: { limit: 20, ttl: 600_000 } })
   @ApiOperation({ summary: 'Datos públicos de una invitación.' })
   ver(@Param('token') token: string) {
     return this.invitesService.ver(token);
   }
 
   @Post('token/:token/accept')
-  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @Throttle({ medium: { limit: 10, ttl: 600_000 } })
   @ApiOperation({
     summary: 'Acepta la invitación y crea el usuario en la empresa correcta.',
   })

@@ -46,7 +46,7 @@ const item = (
 
 describe('ChecklistsService', () => {
   let service: ChecklistsService;
-  let checklists: { findOne: jest.Mock; save: jest.Mock; find: jest.Mock };
+  let checklists: { findOne: jest.Mock; save: jest.Mock; find: jest.Mock; update: jest.Mock };
   let items: { findOne: jest.Mock; save: jest.Mock };
   let companions: { create: jest.Mock; save: jest.Mock };
   let attachments: { listByEntity: jest.Mock };
@@ -78,6 +78,7 @@ describe('ChecklistsService', () => {
       findOne: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockImplementation(async (c) => c),
+      update: jest.fn().mockResolvedValue(undefined),
     };
     items = {
       findOne: jest.fn(),

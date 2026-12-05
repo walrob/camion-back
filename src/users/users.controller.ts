@@ -97,8 +97,11 @@ export class UsersController {
     @UploadedFile() file: Express.Multer.File,
     @ActiveUser() user: ActiveUserInterface,
   ) {
+    // La imagen sale sólo del archivo subido: una key mandada en el body
+    // apuntaría a cualquier archivo del bucket.
+    delete updateProfileDto.profileImage;
     if (file) {
-      const imageKey = await this.storageService.uploadFile(file, 'erp_images');
+      const imageKey = await this.storageService.uploadFile(file, 'erp_images', 'imagen');
       updateProfileDto.profileImage = imageKey;
     }
     return this.usersService.updateProfile(user.id, updateProfileDto);

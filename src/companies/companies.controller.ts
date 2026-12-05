@@ -12,14 +12,8 @@ import {
 import { UploadImage } from 'src/common/decorators/upload-image.decorator';
 import { StorageService } from 'src/common/storage/storage.service';
 
-/** Formatos aceptados para el logo. */
-const TIPOS_DE_LOGO = [
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/svg+xml',
-];
 import { Throttle } from '@nestjs/throttler';
+import { Captcha } from 'src/common/guards/captcha.guard';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auth } from 'src/auth/decorators/auth.decorator';
 import { Role } from 'src/common/enums/role.enum';
@@ -48,7 +42,8 @@ export class CompaniesController {
    * basura, y cada tenant basura ocupa lugar y ensucia las métricas.
    */
   @Post('register')
-  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Throttle({ medium: { limit: 5, ttl: 600_000 } })
+  @Captcha('register')
   @ApiOperation({
     summary:
       'Crea una empresa con su usuario administrador y arranca el trial de ' +
@@ -103,13 +98,9 @@ export class CompaniesController {
   ) {
     if (!file) throw new BadRequestException('No se recibió ningún archivo.');
 
-    if (!TIPOS_DE_LOGO.includes(file.mimetype)) {
-      throw new BadRequestException(
-        'El logo tiene que ser una imagen PNG, JPG, WEBP o SVG.',
-      );
-    }
-
-    const logoUrl = await this.storageService.uploadFile(file, 'erp_images');
+    // El tipo se valida por contenido en StorageService (sin SVG: puede
+    // llevar scripts).
+    const logoUrl = await this.storageService.uploadFile(file, 'erp_images', 'imagen');
 
     return this.companiesService.actualizar(user.companyId, { logoUrl });
   }

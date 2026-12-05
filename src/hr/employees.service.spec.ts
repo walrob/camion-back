@@ -24,7 +24,7 @@ describe('EmployeesService.create (alta con cuenta opcional)', () => {
     restore: jest.Mock;
     update: jest.Mock;
   };
-  let usersService: { findOneByEmail: jest.Mock; create: jest.Mock };
+  let usersService: { findOneByEmail: jest.Mock; findOneById: jest.Mock; create: jest.Mock };
   let movementsService: { create: jest.Mock };
 
   beforeEach(async () => {
@@ -42,6 +42,8 @@ describe('EmployeesService.create (alta con cuenta opcional)', () => {
     };
     usersService = {
       findOneByEmail: jest.fn().mockResolvedValue(null),
+      // El usuario a vincular es de la empresa (el repositorio real filtra).
+      findOneById: jest.fn().mockResolvedValue({ id: 'user-existente' }),
       create: jest.fn().mockResolvedValue({ id: 'user-9' }),
     };
     movementsService = { create: jest.fn().mockResolvedValue({ id: 'mov-1' }) };
@@ -147,6 +149,13 @@ describe('EmployeesService.create (alta con cuenta opcional)', () => {
     );
     expect(usersService.create).not.toHaveBeenCalled();
     expect(saved.userId).toBe('user-existente');
+  });
+
+  it('rechaza un userId que no es de la empresa (auditoría 2.8)', async () => {
+    usersService.findOneById.mockResolvedValue(null);
+    await expect(
+      service.create({ ...base, userId: 'user-ajeno' }, activeUser),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('crea el legajo sin cuenta cuando no se pasan credenciales', async () => {

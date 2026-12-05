@@ -32,6 +32,11 @@ export class CreateUserDto {
   @IsBoolean()
   isTemplateDark?: boolean;
 
+  /** Contraseña temporal puesta por un administrador: la tiene que cambiar al entrar. */
+  @IsOptional()
+  @IsBoolean()
+  mustChangePassword?: boolean;
+
   @IsOptional()
   @IsString()
   phone?: string;

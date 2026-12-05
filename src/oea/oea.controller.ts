@@ -104,6 +104,12 @@ export class OeaController {
     return this.oeaService.getByTrip(tripId);
   }
 
+  @Get(':id/integrity')
+  @Auth(Role.DRIVER, Role.ADMIN, Role.MANAGER, Role.DISPATCHER, Role.AUDITOR)
+  integrity(@Param('id') id: string) {
+    return this.oeaService.integridad(id);
+  }
+
   @Get(':id')
   @Auth(Role.DRIVER, Role.ADMIN, Role.MANAGER, Role.DISPATCHER, Role.AUDITOR)
   findOne(@Param('id') id: string) {

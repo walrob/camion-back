@@ -60,7 +60,9 @@ export const AUDIT = {
    * ve toda la operación y, si lleva comportamiento, cómo cierra una rendición.
    */
   CATALOG_UPDATED: 'catalog.updated',
+  /** Ya no existe (auditoría 3.1); queda para leer los registros viejos. */
   IMPERSONATION_STARTED: 'superadmin.impersonation_started',
+  SUPERADMIN_VIEWED_SUPPORT_SHEET: 'superadmin.viewed_support_sheet',
   SUPERADMIN_VIEWED_COMPANY: 'superadmin.viewed_company',
   /** Listado transversal de usuarios: se ven cuentas de todos los clientes. */
   SUPERADMIN_VIEWED_USERS: 'superadmin.viewed_users',

@@ -6,12 +6,17 @@ import {
   GetObjectCommandOutput,
 } from '@aws-sdk/client-s3';
 import {
+  BadRequestException,
   Injectable,
   InternalServerErrorException,
   StreamableFile,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { extname } from 'path';
+import {
+  acceptedFileKind,
+  FileCategory,
+  fileCategoryMessage,
+} from '../utils/file-signature.util';
 import { randomUUID } from 'crypto';
 import { Readable } from 'stream';
 
@@ -39,22 +44,35 @@ export class StorageService {
     });
   }
 
-  async uploadFile(file: Express.Multer.File, keyPrefix: string) {
-    // lo que se guarda en images es público
-    if (!file?.buffer) {
-      throw new InternalServerErrorException('File buffer is missing');
+  /**
+   * Sube un archivo validado por contenido (auditoría 2.5).
+   *
+   * - `category` dice qué tipos se aceptan (ver file-signature.util): el logo y
+   *   el avatar sólo imágenes, los documentos imágenes y PDF, y la evidencia de
+   *   incidentes además audio y video. SVG y HTML no pasan nunca.
+   * - La extensión de la key y el Content-Type salen del tipo detectado por
+   *   los primeros bytes, no del nombre ni del mimetype que manda el cliente.
+   */
+  async uploadFile(
+    file: Express.Multer.File,
+    keyPrefix: string,
+    category: FileCategory = 'documento',
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('No llegó ningún archivo. Elegilo de nuevo y volvé a probar.');
     }
 
-    const ext = extname(file.originalname);
-    const filename = `${randomUUID()}${ext}`;
-    const key = `${keyPrefix}/${filename}`;
+    const kind = acceptedFileKind(file.buffer, category, file.mimetype);
+    if (!kind) throw new BadRequestException(fileCategoryMessage(category));
+
+    const key = `${keyPrefix}/${randomUUID()}.${kind.ext}`;
 
     await this.s3.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: file.buffer,
-        ContentType: file.mimetype,
+        ContentType: kind.mime,
       }),
     );
 
@@ -75,7 +93,7 @@ export class StorageService {
       });
     } catch (err) {
       throw new InternalServerErrorException(
-        `Error fetching file from S3: ${key}`,
+        'No se pudo leer el archivo.',
       );
     }
   }

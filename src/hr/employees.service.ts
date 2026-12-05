@@ -1,3 +1,4 @@
+import { runAsSystem } from 'src/common/tenant/tenant-context';
 import {
   BadRequestException,
   ConflictException,
@@ -64,6 +65,12 @@ export class EmployeesService {
 
     const { email, password, role, ...employeeData } = dto;
     let userId = dto.userId;
+
+    // El usuario a vincular tiene que ser de la empresa (auditoría 2.8). El
+    // repositorio de usuarios filtra por empresa: uno ajeno no se encuentra.
+    if (userId && !(await this.usersService.findOneById(userId))) {
+      throw new BadRequestException('El usuario no existe.');
+    }
 
     // Alta opcional de la cuenta de acceso. Si ya se pasó un userId, se vincula
     // ese User existente y se ignoran las credenciales.
@@ -186,7 +193,7 @@ export class EmployeesService {
         'Para crear el acceso debe indicar una contraseña.',
       );
     }
-    const existing = await this.usersService.findOneByEmail(email);
+    const existing = await runAsSystem(() => this.usersService.findOneByEmail(email));
     if (existing) {
       throw new ConflictException(`Ya existe un usuario con el email ${email}.`);
     }
@@ -207,6 +214,8 @@ export class EmployeesService {
       // El alta la hace RRHH con una contraseña que le entrega en mano: no hay
       // casilla que confirmar para que el empleado pueda entrar.
       emailVerifiedAt: new Date(),
+      // La contraseña la eligió RRHH: el empleado la cambia al primer ingreso.
+      mustChangePassword: true,
       role: derivedRole,
       phone: dto.phone,
     });
@@ -323,6 +332,9 @@ export class EmployeesService {
     const employee = await this.findOne(id);
     if (dto.documentId && dto.documentId !== employee.documentId) {
       await this.assertDocumentAvailable(dto.documentId);
+    }
+    if (dto.userId && dto.userId !== employee.userId && !(await this.usersService.findOneById(dto.userId))) {
+      throw new BadRequestException('El usuario no existe.');
     }
     const positionChanged =
       dto.position !== undefined && dto.position !== employee.position;

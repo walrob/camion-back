@@ -1,3 +1,5 @@
+import { Driver } from 'src/drivers/entities/driver.entity';
+import { assertOwned } from 'src/common/tenant/assert-owned.util';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -9,6 +11,7 @@ import {
 } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as XLSX from 'xlsx';
+import { safeJsonToSheet } from 'src/common/excel/excel.util';
 import { dateOnly } from 'src/common/pdf/pdf-report.util';
 import { Document } from './entities/document.entity';
 import { Truck } from 'src/fleet/entities/truck.entity';
@@ -76,6 +79,8 @@ export class DocumentsService {
     private readonly trucksRepository: Repository<Truck>,
     @InjectRepository(Trailer)
     private readonly trailersRepository: Repository<Trailer>,
+    @InjectRepository(Driver)
+    private readonly driversRepository: Repository<Driver>,
     private readonly storageService: StorageService,
     private readonly alertsService: AlertsService,
     private readonly driversService: DriversService,
@@ -112,6 +117,34 @@ export class DocumentsService {
     return DocumentStatus.VALID;
   }
 
+  /**
+   * El dueño del documento tiene que ser de la empresa (auditoría 2.8): un
+   * camión, acoplado o chofer propio, o la propia empresa. Si no, un documento
+   * quedaría colgado de una entidad ajena y aparecería en su listado.
+   */
+  private async ownerDeLaEmpresa(
+    ownerType: DocumentOwnerType,
+    ownerId: string | undefined,
+    user: ActiveUserInterface,
+  ): Promise<string | undefined> {
+    switch (ownerType) {
+      case DocumentOwnerType.TRUCK:
+        await assertOwned(this.trucksRepository, ownerId, 'El camión');
+        return ownerId;
+      case DocumentOwnerType.TRAILER:
+        await assertOwned(this.trailersRepository, ownerId, 'El acoplado');
+        return ownerId;
+      case DocumentOwnerType.DRIVER:
+        await assertOwned(this.driversRepository, ownerId, 'El chofer');
+        return ownerId;
+      case DocumentOwnerType.COMPANY:
+        // La empresa sale de la sesión, nunca del body.
+        return user.companyId;
+      default:
+        return ownerId;
+    }
+  }
+
   async create(
     dto: CreateDocumentDto,
     file: Express.Multer.File | undefined,
@@ -122,6 +155,7 @@ export class DocumentsService {
       dto.category,
       'Categoría de documento',
     );
+    dto.ownerId = await this.ownerDeLaEmpresa(dto.ownerType, dto.ownerId, user);
 
     const fileKey = file
       ? await this.storageService.uploadFile(file, 'documents')
@@ -239,7 +273,7 @@ export class DocumentsService {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         docs.map((d) => ({
           Entidad: OWNER_TYPE_LABELS[d.ownerType] ?? d.ownerType,
           Dueño: d.owner?.label ?? '-',
@@ -333,7 +367,7 @@ export class DocumentsService {
   async getFileUrl(id: string): Promise<{ url: string }> {
     const document = await this.findOne(id);
     if (!document.fileKey) return { url: '' };
-    const url = await this.storageService.getPresignedUrl(document.fileKey, 300);
+    const url = await this.storageService.getPresignedUrl(document.fileKey, 60);
     return { url };
   }
 
@@ -346,6 +380,13 @@ export class DocumentsService {
     const document = await this.findOne(id);
     if (file) {
       document.fileKey = await this.storageService.uploadFile(file, 'documents');
+    }
+    if (dto.ownerType !== undefined || dto.ownerId !== undefined) {
+      dto.ownerId = await this.ownerDeLaEmpresa(
+        dto.ownerType ?? document.ownerType,
+        dto.ownerId ?? document.ownerId,
+        user,
+      );
     }
     Object.assign(document, dto, { updatedBy: user.id });
     document.status = this.computeStatus(

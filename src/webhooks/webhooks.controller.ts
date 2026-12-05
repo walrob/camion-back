@@ -52,7 +52,11 @@ export class WebhooksController {
   @HttpCode(200)
   // El endpoint es público y MP puede ráfagar reintentos. El límite es holgado
   // para no perder avisos legítimos y acotado para que no sea una puerta libre.
-  @Throttle({ default: { limit: 300, ttl: 60_000 } })
+  @Throttle({
+    short: { limit: 50, ttl: 1_000 },
+    medium: { limit: 300, ttl: 60_000 },
+    long: { limit: 3_000, ttl: 900_000 },
+  })
   async mercadopago(
     @Body() body: AvisoMp,
     @Headers('x-signature') signature?: string,

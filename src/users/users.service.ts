@@ -22,6 +22,7 @@ import {
   EXPORT_ROW_LIMIT,
 } from 'src/common/excel';
 import { ROLE_LABELS } from 'src/common/enums/role.enum';
+import { forgetSessionState } from 'src/auth/session-state';
 
 @Injectable()
 export class UsersService {
@@ -59,12 +60,50 @@ export class UsersService {
         // así que una columna ausente llega como `undefined` y se lee igual que
         // una casilla sin confirmar.
         'emailVerifiedAt',
+        // Con la verificación en dos pasos el login pide además el código.
+        'totpEnabledAt',
         // La empresa y su estado comercial viajan en el JWT: son el eje del
         // aislamiento entre empresas.
         'companyId',
       ],
       relations: ['company'],
     });
+  }
+
+  findOneByIdWithPassword(id: string) {
+    return this.usersRepository.findOne({
+      where: { id },
+      select: ['id', 'email', 'name', 'password', 'role', 'blocked', 'companyId'],
+    });
+  }
+
+  /** Versión de sesiones e intentos fallidos (no salen nunca en el perfil). */
+  findSecurityState(id: string) {
+    return this.usersRepository.findOne({
+      where: { id },
+      select: ['id', 'tokenVersion', 'failedLoginCount', 'loginLockedUntil'],
+    });
+  }
+
+  /**
+   * Corta todas las sesiones abiertas del usuario (ver User.tokenVersion). Se
+   * usa al cambiar o restablecer la contraseña, bloquear y dar de baja.
+   */
+  async bumpTokenVersion(id: string) {
+    await this.usersRepository.increment({ id }, 'tokenVersion', 1);
+    forgetSessionState(id);
+  }
+
+  /**
+   * Administradores activos de una empresa (para los avisos de seguridad).
+   * La empresa va explícita: también se llama en contexto de sistema.
+   */
+  async adminRecipients(companyId: string, exceptUserId?: string) {
+    const admins = await this.usersRepository.find({
+      where: { companyId, role: Role.ADMIN, blocked: false, isActive: true },
+      select: ['id', 'email'],
+    });
+    return admins.filter((a) => a.id !== exceptUserId).map((a) => a.email);
   }
 
   async update(id: string, updateUserDto: UpdateUserDto) {
@@ -79,7 +118,10 @@ export class UsersService {
     const user = await this.usersRepository.findOneBy({ id });
     if (!user) throw new NotFoundException('Usuario no encontrado.');
     user.blocked = !user.blocked;
-    return await this.usersRepository.save(user);
+    const saved = await this.usersRepository.save(user);
+    // Bloquear corta las sesiones abiertas; desbloquear no revive las viejas.
+    if (saved.blocked) await this.bumpTokenVersion(id);
+    return saved;
   }
 
   async paginate(
@@ -145,6 +187,8 @@ export class UsersService {
     if (!userBd) throw new BadRequestException('No se encontró Usuario.');
     userBd.deletedBy = user.id;
     await this.usersRepository.save(userBd);
-    return await this.usersRepository.softDelete(id);
+    const result = await this.usersRepository.softDelete(id);
+    await this.bumpTokenVersion(id);
+    return result;
   }
 }

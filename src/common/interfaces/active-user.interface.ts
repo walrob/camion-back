@@ -12,4 +12,9 @@ export interface ActiveUserInterface {
    * decidir accesos críticos — eso se resuelve contra la base (fases 6 y 9).
    */
   status?: CompanyStatus;
+
+  /** Contraseña temporal sin cambiar (lo completa el AuthGuard desde la base). */
+  mustChangePassword?: boolean;
+  /** Superadmin sin verificación en dos pasos (lo completa el AuthGuard). */
+  mfaSetupRequired?: boolean;
 }

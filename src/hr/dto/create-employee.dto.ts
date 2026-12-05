@@ -2,14 +2,22 @@ import {
   IsDateString,
   IsEmail,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { EmployeePosition } from 'src/common/enums/employeePosition.enum';
-import { Role } from 'src/common/enums/role.enum';
+import { COMPANY_ROLES, Role } from 'src/common/enums/role.enum';
+import { normalizeEmail } from 'src/common/utils/normalize-email';
+import {
+  PASSWORD_LENGTH_MESSAGE,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from 'src/auth/password-policy.util';
 
 export class CreateEmployeeDto {
   @IsString()
@@ -33,15 +41,17 @@ export class CreateEmployeeDto {
   // Si se envían email + password (y no userId), se crea el User y se vincula.
   // El rol se deriva del puesto (POSITION_ROLE) salvo que se indique `role`.
   @IsEmail()
+  @normalizeEmail()
   @IsOptional()
   email?: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(PASSWORD_MIN_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
+  @MaxLength(PASSWORD_MAX_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
   @IsOptional()
   password?: string;
 
-  @IsEnum(Role)
+  @IsIn(COMPANY_ROLES, { message: 'Rol inválido.' })
   @IsOptional()
   role?: Role;
 

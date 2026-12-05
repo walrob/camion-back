@@ -3,6 +3,9 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { json, urlencoded } from 'express';
+import { securityHeaders } from './common/security-headers';
+import { origenPermitido } from './common/utils/origenes-permitidos';
 
 /**
  * Variables sin las cuales la app arranca igual y falla después, en silencio.
@@ -57,43 +60,15 @@ function verificarEntorno(): void {
   }
 }
 
-/**
- * Orígenes que el navegador puede declarar en producción.
- *
- * Se derivan de `FRONT_URL` en vez de listarse a mano: así el dominio se cambia
- * en un solo lugar. Se aceptan **siempre las dos** formas, con `www` y sin
- * `www`, porque cuál llega depende de por dónde entró el usuario y de si el
- * redirect del proxy corre antes o después de la petición. Aceptar una sola
- * deja media puerta cerrada, y el síntoma —un 500 en las escrituras, sólo para
- * algunos usuarios— es de los más difíciles de asociar a CORS.
- *
- * `CORS_EXTRA_ORIGINS` (lista separada por comas, opcional) queda para los
- * orígenes que no se derivan del dominio: la app empaquetada con Capacitor se
- * presenta como `capacitor://localhost`, que no se parece en nada a FRONT_URL.
- */
-function origenesPermitidos(): string[] {
-  const base = (process.env.FRONT_URL ?? '').trim().replace(/\/+$/, '');
-  const origenes: string[] = [];
-
-  if (base) {
-    origenes.push(base);
-    origenes.push(
-      base.includes('://www.')
-        ? base.replace('://www.', '://')
-        : base.replace('://', '://www.'),
-    );
-  }
-
-  for (const extra of (process.env.CORS_EXTRA_ORIGINS ?? '').split(',')) {
-    const limpio = extra.trim().replace(/\/+$/, '');
-    if (limpio) origenes.push(limpio);
-  }
-
-  return origenes;
-}
-
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const isProd = process.env.NODE_ENV === 'production';
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // En producción sólo errores y advertencias (auditoría 2.4): el resto es
+    // ruido y, tarde o temprano, un log con datos que no tenían que quedar.
+    logger: isProd ? ['error', 'warn'] : undefined,
+    // El tamaño del cuerpo se fija abajo, explícito.
+    bodyParser: false,
+  });
 
   // Después de crear la app y no antes: las variables de los archivos `.env.*`
   // las carga `ConfigModule` durante la inicialización del módulo, así que
@@ -101,6 +76,25 @@ async function bootstrap() {
   verificarEntorno();
 
   app.setGlobalPrefix('api/v1');
+
+  // No anunciar que la API corre sobre Express.
+  app.disable('x-powered-by');
+
+  // HSTS, nosniff, sin iframes, Referrer-Policy y CSP cerrada (ver
+  // security-headers). La API nunca sirve páginas.
+  app.use(securityHeaders(isProd));
+
+  // Límite de cuerpo explícito (auditoría 2.4). Los archivos van por multipart,
+  // con su propio tope; las firmas también se suben como archivo. Las
+  // planillas (checklists, OEA) y la sincronización de la bitácora del chofer
+  // mandan muchos renglones juntos: ésas tienen más margen.
+  const RUTAS_GRANDES = /^\/api\/v1\/(checklists|checklist-templates|oea|trip-log)/;
+  const jsonChico = json({ limit: '50kb' });
+  const jsonGrande = json({ limit: '1mb' });
+  app.use((req, res, next) =>
+    (RUTAS_GRANDES.test(req.originalUrl ?? req.url) ? jsonGrande : jsonChico)(req, res, next),
+  );
+  app.use(urlencoded({ extended: true, limit: '50kb' }));
 
   // Cuántos proxies hay delante de la aplicación.
   //
@@ -133,29 +127,17 @@ async function bootstrap() {
     }),
   );
 
-  // En dev aceptamos localhost y cualquier IP de LAN privada, así se puede
-  // probar desde el celular u otra PC con `nuxt dev --host`.
-  // (10.0.2.2 = host de la máquina desde el emulador de Android.)
-  const LAN_ORIGIN =
-    /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/;
-
-  // Se calcula una sola vez y no por request: la lista no cambia en caliente.
-  const ORIGENES_PROD = origenesPermitidos();
-
   app.enableCors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
 
-      const allowed =
-        process.env.NODE_ENV === 'production'
-          ? ORIGENES_PROD.includes(origin)
-          : LAN_ORIGIN.test(origin);
-
-      if (allowed) return callback(null, true);
+      if (origenPermitido(origin)) return callback(null, true);
 
       return callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
+    // Nombre de las descargas (Excel, Mis datos): sin esto el navegador no lo deja leer.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   if (process.env.NODE_ENV !== 'production') {

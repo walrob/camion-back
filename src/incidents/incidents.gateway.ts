@@ -2,9 +2,11 @@ import { JwtService } from '@nestjs/jwt';
 import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'socket.io';
 import {
+  CORS_SOCKETS,
   RUTA_SOCKET_IO,
   TenantGateway,
 } from 'src/common/tenant/tenant.gateway';
+import { DataSource } from 'typeorm';
 
 /**
  * Empuja incidentes en vivo al tablero del backoffice.
@@ -13,14 +15,14 @@ import {
 @WebSocketGateway({
   path: RUTA_SOCKET_IO,
   namespace: '/incidents',
-  cors: { origin: '*' },
+  cors: CORS_SOCKETS,
 })
 export class IncidentsGateway extends TenantGateway {
   @WebSocketServer()
   protected readonly server: Server;
 
-  constructor(jwtService: JwtService) {
-    super(jwtService);
+  constructor(jwtService: JwtService, dataSource: DataSource) {
+    super(jwtService, dataSource);
   }
 
   emitNew(incident: { companyId?: string }) {

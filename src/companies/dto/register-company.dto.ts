@@ -1,3 +1,9 @@
+import { normalizeEmail } from 'src/common/utils/normalize-email';
+import {
+  PASSWORD_LENGTH_MESSAGE,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from 'src/auth/password-policy.util';
 import {
   IsEmail,
   IsNotEmpty,
@@ -35,11 +41,12 @@ export class RegisterCompanyDto {
   adminName: string;
 
   @IsEmail({}, { message: 'El email no es válido.' })
+  @normalizeEmail()
   adminEmail: string;
 
   @IsString()
-  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
-  @MaxLength(72) // Límite de bcrypt: más allá de 72 bytes se trunca en silencio.
+  @MinLength(PASSWORD_MIN_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
+  @MaxLength(PASSWORD_MAX_LENGTH, { message: PASSWORD_LENGTH_MESSAGE })
   adminPassword: string;
 
   @IsOptional()

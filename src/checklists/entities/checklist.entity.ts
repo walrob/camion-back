@@ -109,6 +109,16 @@ export class Checklist extends TenantEntity {
   @Column({ type: 'timestamp', nullable: true })
   signedAt: Date;
 
+  /**
+   * Sello de integridad (SHA-256 de lo firmado, ver seal.util). NULL en las
+   * firmadas antes de que existiera, hasta correr el script de sellado.
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  contentHash: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  hashVersion: number | null;
+
   // ─── Validación de Tráfico ───
 
   /**

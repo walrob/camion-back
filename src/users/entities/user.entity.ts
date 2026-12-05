@@ -105,4 +105,44 @@ export class User extends TenantEntity {
 
   @Column({ type: 'timestamp', nullable: true })
   emailMarketingOptOutAt: Date | null;
+
+  // ── Seguridad de la cuenta (ver docs/AUDITORIA-SEGURIDAD.md del front) ────
+
+  /**
+   * Versión de las sesiones: va en cada token (`tv`) y el AuthGuard la compara
+   * en cada request. Cambiar o restablecer la contraseña, bloquear, cambiar el
+   * rol o dar de baja la suben, así que las sesiones abiertas se cortan.
+   */
+  @Column({ type: 'int', default: 0, select: false })
+  tokenVersion: number;
+
+  /** Intentos de login fallidos seguidos (ver login-lock.util). */
+  @Column({ type: 'int', default: 0, select: false })
+  failedLoginCount: number;
+
+  /** Login trabado hasta esta fecha por intentos fallidos. */
+  @Column({ type: 'timestamp', nullable: true, select: false })
+  loginLockedUntil: Date | null;
+
+  /**
+   * Contraseña temporal puesta por un administrador (alta de usuario o acceso
+   * desde RRHH): hasta cambiarla, el back sólo deja cambiarla y salir.
+   */
+  @Column({ default: false })
+  mustChangePassword: boolean;
+
+  /** Secreto TOTP cifrado con ENCRYPTION_KEY. Sin totpEnabledAt es un alta sin terminar. */
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  totpSecret: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  totpEnabledAt: Date | null;
+
+  /** Último paso de 30 s usado: un código no sirve dos veces. */
+  @Column({ type: 'int', nullable: true, select: false })
+  totpLastStep: number | null;
+
+  /** Hashes (SHA-256, JSON) de los códigos de recuperación que quedan sin usar. */
+  @Column({ type: 'text', nullable: true, select: false })
+  totpRecoveryCodes: string | null;
 }

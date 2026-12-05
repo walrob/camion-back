@@ -10,7 +10,6 @@ import { WebhooksModule } from 'src/webhooks/webhooks.module';
 import { StorageModule } from 'src/common/storage/storage.module';
 import { SuperadminService } from './superadmin.service';
 import { SuperadminController } from './superadmin.controller';
-import { ImpersonationService } from './impersonation.service';
 import { SuperadminSeeder } from './superadmin.seeder';
 
 /**
@@ -32,7 +31,7 @@ import { SuperadminSeeder } from './superadmin.seeder';
     WebhooksModule,
   ],
   controllers: [SuperadminController],
-  providers: [SuperadminService, ImpersonationService, SuperadminSeeder],
+  providers: [SuperadminService, SuperadminSeeder],
   exports: [SuperadminService],
 })
 export class SuperadminModule {}

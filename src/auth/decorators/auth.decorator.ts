@@ -2,7 +2,7 @@ import { applyDecorators, UseGuards } from '@nestjs/common';
 import { Role } from '../../common/enums/role.enum';
 import { AuthGuard } from '../guard/auth.guard';
 import { RolesGuard } from '../guard/roles.guard';
-import { ImpersonationReadOnlyGuard } from '../guard/impersonation-readonly.guard';
+import { AccountSetupGuard } from '../guard/account-setup.guard';
 import { Roles } from './roles.decorator';
 import { Feature } from '../../common/enums/feature.enum';
 import { FeatureGuard } from '../guard/feature.guard';
@@ -23,11 +23,12 @@ export function Auth(...roles: Role[]) {
     Roles(...roles),
     UseGuards(
       AuthGuard,
+      // Contraseña temporal sin cambiar o superadmin sin 2FA: sólo las rutas
+      // marcadas con @SetupAllowed().
+      AccountSetupGuard,
       RolesGuard,
       AccountStatusGuard,
       FeatureGuard,
-      // Última barrera: en modo soporte no se escribe nada (R8.2).
-      ImpersonationReadOnlyGuard,
     ),
   );
 }
@@ -48,10 +49,12 @@ export function AuthFeature(feature: Feature, ...roles: Role[]) {
     Roles(...roles),
     UseGuards(
       AuthGuard,
+      // Contraseña temporal sin cambiar o superadmin sin 2FA: sólo las rutas
+      // marcadas con @SetupAllowed().
+      AccountSetupGuard,
       RolesGuard,
       AccountStatusGuard,
       FeatureGuard,
-      ImpersonationReadOnlyGuard,
     ),
   );
 }

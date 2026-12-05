@@ -1,3 +1,7 @@
+import { Role } from 'src/common/enums/role.enum';
+import { forwardRef, Inject } from '@nestjs/common';
+import { AuthService } from 'src/auth/auth.service';
+import { assertNewPassword } from 'src/auth/password-policy.util';
 import {
   BadRequestException,
   ConflictException,
@@ -32,6 +36,8 @@ export class InvitesService {
     private readonly limitsService: LimitsService,
     private readonly email: EmailService,
     private readonly dataSource: DataSource,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
   ) {}
 
   /**
@@ -88,7 +94,8 @@ export class InvitesService {
       }),
     );
 
-    this.logger.log(`Invitación creada para ${email} (${dto.role}).`);
+    // Sin el email: los logs no guardan datos personales (auditoría 2.4).
+    this.logger.log(`Invitación creada (${dto.role}).`);
 
     // El token se sigue devolviendo aunque el mail salga bien: es la salida
     // cuando el correo cae en spam o la casilla está mal escrita, y le ahorra al
@@ -136,7 +143,7 @@ export class InvitesService {
       return true;
     } catch (e) {
       this.logger.error(
-        `No se pudo enviar la invitación a ${invite.email}: ${String(e)}. ` +
+        `No se pudo enviar la invitación ${invite.id}: ${String(e)}. ` +
           'El link sigue siendo válido y se puede compartir a mano.',
       );
       return false;
@@ -193,6 +200,8 @@ export class InvitesService {
         );
       }
 
+      await assertNewPassword(dto.password, email);
+
       // El plan pudo haber cambiado entre la invitación y la aceptación.
       await this.limitsService.assertRolPermitido(invite.companyId, invite.role);
 
@@ -215,6 +224,11 @@ export class InvitesService {
           acceptedAt: new Date(),
           acceptedUserId: user.id,
         });
+
+        // Los demás administradores se enteran de que hay uno nuevo.
+        if (invite.role === Role.ADMIN) {
+          void this.authService.avisarAdminNuevo(invite.companyId, user, invite.createdBy);
+        }
 
         return { email, companyId: invite.companyId };
       });

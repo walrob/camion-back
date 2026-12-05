@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import * as XLSX from 'xlsx';
+import { safeJsonToSheet } from 'src/common/excel/excel.util';
 import { TripLogEntry } from 'src/trip-log/entities/trip-log-entry.entity';
 import { Trip } from 'src/trips/entities/trip.entity';
 import { Incident } from 'src/incidents/entities/incident.entity';
@@ -643,27 +644,27 @@ export class IndicatorsService {
       { Indicador: 'Prom. resolución incidentes (h)', Valor: s.incidentResolutionAvgHours },
       { Indicador: 'Disponibilidad de flota (%)', Valor: s.fleetAvailabilityPct },
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumen), 'Resumen');
+    XLSX.utils.book_append_sheet(wb, safeJsonToSheet(resumen), 'Resumen');
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(byTruck.map((x) => ({ Camion: x.key, Gasto: x.total }))),
+      safeJsonToSheet(byTruck.map((x) => ({ Camion: x.key, Gasto: x.total }))),
       'Gasto x camión',
     );
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(byDriver.map((x) => ({ Chofer: x.key, Gasto: x.total }))),
+      safeJsonToSheet(byDriver.map((x) => ({ Chofer: x.key, Gasto: x.total }))),
       'Gasto x chofer',
     );
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(s.breakdownsByTruck.map((x) => ({ Camion: x.key, Roturas: x.count }))),
+      safeJsonToSheet(s.breakdownsByTruck.map((x) => ({ Camion: x.key, Roturas: x.count }))),
       'Roturas',
     );
     // Normalizado por kilómetro: es la hoja que sirve para comparar unidades
     // entre sí, a diferencia del gasto absoluto, que ordena por actividad.
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         efficiency.map((x) => ({
           Camion: x.key,
           Gasto: x.expenses,
@@ -677,7 +678,7 @@ export class IndicatorsService {
     );
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(
+      safeJsonToSheet(
         routes.map((x) => ({
           Ruta: x.key ?? 'Sin clasificar',
           Viajes: x.trips,

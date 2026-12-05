@@ -23,7 +23,6 @@ import { CompanyStatus } from 'src/common/enums/companyStatus.enum';
 import { Plan } from 'src/plans/entities/plan.entity';
 import { AUDIT, AuditLogService } from 'src/audit-log/audit-log.service';
 import { SuperadminService } from './superadmin.service';
-import { ImpersonationService } from './impersonation.service';
 import { WebhooksService } from 'src/webhooks/webhooks.service';
 import { BillingService } from 'src/billing/billing.service';
 import { StorageService } from 'src/common/storage/storage.service';
@@ -47,7 +46,6 @@ import { ApiConsumes, ApiBody } from '@nestjs/swagger';
 export class SuperadminController {
   constructor(
     private readonly superadmin: SuperadminService,
-    private readonly impersonation: ImpersonationService,
     private readonly auditLog: AuditLogService,
     private readonly webhooks: WebhooksService,
     private readonly billing: BillingService,
@@ -105,8 +103,18 @@ export class SuperadminController {
 
   @Get('companies/:id')
   @ApiOperation({ summary: 'Ficha de una empresa: plan, add-ons, períodos, uso.' })
-  verEmpresa(@Param('id') id: string) {
-    return this.superadmin.verEmpresa(id);
+  async verEmpresa(
+    @Param('id') id: string,
+    @ActiveUser() user: ActiveUserInterface,
+    @Req() req: Request,
+  ) {
+    const ficha = await this.superadmin.verEmpresa(id);
+    await this.auditLog.registrar(
+      user,
+      { action: AUDIT.SUPERADMIN_VIEWED_COMPANY, companyId: id, entityType: 'company', entityId: id },
+      req as never,
+    );
+    return ficha;
   }
 
   /**
@@ -456,36 +464,30 @@ export class SuperadminController {
 
   // ── Soporte ──────────────────────────────────────────────────────────────
 
-  @Post('companies/:id/impersonate')
-  @ApiOperation({
-    summary:
-      'Token de SOLO LECTURA para ver la cuenta del cliente. Dura 30 minutos ' +
-      'y queda auditado.',
-  })
-  async impersonar(
+  /**
+   * Ficha de soporte de una empresa: estado, plan, uso y usuarios con su rol y
+   * última conexión. Reemplaza a la impersonación (auditoría 3.1): soporte no
+   * entra a la cuenta del cliente ni ve los datos de su operación. Cada
+   * consulta queda en el audit log con la empresa consultada.
+   */
+  @Get('companies/:id/support')
+  @ApiOperation({ summary: 'Ficha de soporte read-only, sin datos de operación. Auditada.' })
+  async fichaDeSoporte(
     @Param('id') id: string,
-    @Body() body: { motivo?: string },
     @ActiveUser() user: ActiveUserInterface,
     @Req() req: Request,
   ) {
-    const r = await this.impersonation.impersonar(id, user.id);
-
+    const ficha = await this.superadmin.fichaDeSoporte(id);
     await this.auditLog.registrar(
       user,
       {
-        action: AUDIT.IMPERSONATION_STARTED,
+        action: AUDIT.SUPERADMIN_VIEWED_SUPPORT_SHEET,
         companyId: id,
         entityType: 'company',
         entityId: id,
-        metadata: {
-          comoUsuario: r.comoUsuario,
-          expiraEn: r.expiresAt,
-          motivo: body?.motivo,
-        },
       },
       req as never,
     );
-
-    return r;
+    return ficha;
   }
 }

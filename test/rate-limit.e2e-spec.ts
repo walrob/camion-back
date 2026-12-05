@@ -72,14 +72,14 @@ describe('Rate limit (e2e)', () => {
   });
 
   /**
-   * El reenvío del mail de confirmación admite 5 cada 10 minutos.
+   * El reenvío del mail de confirmación admite 3 por minuto.
    *
    * Se prueba un segundo endpoint decorado, y con otro límite, para que el test
    * no pueda pasar por casualidad: si el guard estuviera enganchado pero
-   * ignorando el `@Throttle` del método, acá cortaría en el techo global de 120
-   * en vez de en 5.
+   * ignorando el `@Throttle` del método, acá cortaría en el techo de 5 por
+   * segundo o de 80 por minuto en vez de en 3.
    */
-  it('corta el reenvío de confirmación al sexto intento', async () => {
+  it('corta el reenvío de confirmación al cuarto intento', async () => {
     const servidor = entorno.app.getHttpServer();
     const codigos: number[] = [];
 
@@ -90,8 +90,8 @@ describe('Rate limit (e2e)', () => {
       codigos.push(res.status);
     }
 
-    expect(codigos.slice(0, 5)).not.toContain(429);
-    expect(codigos[5]).toBe(429);
+    expect(codigos.slice(0, 3)).not.toContain(429);
+    expect(codigos[3]).toBe(429);
   });
 
   /**
@@ -119,7 +119,7 @@ describe('Rate limit (e2e)', () => {
         .get('/api/v1/auth/session')
         .set('Authorization', `Bearer ${token}`);
 
-    // Se agota el presupuesto de la primera sesión (120 por minuto).
+    // Se agota el presupuesto de la primera sesión (5 por segundo, 80 por minuto).
     let ultimoDeUno = 0;
     for (let i = 0; i < 125; i++) {
       ultimoDeUno = (await pedir(tokenUno)).status;

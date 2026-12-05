@@ -136,4 +136,38 @@ describe('TenantRepository: aislamiento por empresa', () => {
     const ocurrencias = (where.match(/companyId/g) ?? []).length;
     expect(ocurrencias).toBe(1);
   });
+
+  describe("exists, sum e increment también filtran (auditoría 2.8)", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("existsBy agrega la empresa", async () => {
+      const spy = jest.spyOn(Repository.prototype, "existsBy").mockResolvedValue(true);
+      await comoEmpresa(EMPRESA_A, () => trucks.existsBy({ plate: "AA123BB" } as never));
+      expect(spy.mock.calls[0][0]).toMatchObject({ plate: "AA123BB", companyId: EMPRESA_A });
+    });
+
+    it("exists agrega la empresa", async () => {
+      const spy = jest.spyOn(Repository.prototype, "exists").mockResolvedValue(true);
+      await comoEmpresa(EMPRESA_A, () => trucks.exists({ where: { id: "x" } as never }));
+      expect((spy.mock.calls[0][0] as { where: object }).where).toMatchObject({ companyId: EMPRESA_A });
+    });
+
+    it("sum agrega la empresa", async () => {
+      const spy = jest.spyOn(Repository.prototype, "sum").mockResolvedValue(10);
+      await comoEmpresa(EMPRESA_B, () => trips.sum("distanceKm" as never));
+      expect(spy.mock.calls[0][1]).toMatchObject({ companyId: EMPRESA_B });
+    });
+
+    it("increment agrega la empresa", async () => {
+      const spy = jest.spyOn(Repository.prototype, "increment").mockResolvedValue({} as never);
+      await comoEmpresa(EMPRESA_A, () => trucks.increment({ id: "x" } as never, "odometer", 1));
+      expect(spy.mock.calls[0][0]).toMatchObject({ id: "x", companyId: EMPRESA_A });
+    });
+
+    it("en contexto de sistema no filtra", async () => {
+      const spy = jest.spyOn(Repository.prototype, "existsBy").mockResolvedValue(true);
+      await runAsSystem(() => trucks.existsBy({ plate: "AA123BB" } as never));
+      expect(spy.mock.calls[0][0]).not.toHaveProperty("companyId");
+    });
+  });
 });

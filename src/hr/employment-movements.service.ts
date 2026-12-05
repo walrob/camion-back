@@ -319,7 +319,7 @@ export class EmploymentMovementsService {
   async getFileUrl(id: string): Promise<{ url: string }> {
     const movement = await this.findOne(id);
     if (!movement.fileKey) return { url: '' };
-    const url = await this.storageService.getPresignedUrl(movement.fileKey, 300);
+    const url = await this.storageService.getPresignedUrl(movement.fileKey, 60);
     return { url };
   }
 

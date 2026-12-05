@@ -107,6 +107,11 @@ export class LimitsService {
    * RRHH ni auditoría (MODELO-COMERCIAL §4.1).
    */
   async assertRolPermitido(companyId: string, rol: string): Promise<void> {
+    // El superadmin es un rol de plataforma: nunca se asigna desde una empresa,
+    // tenga o no el plan una lista de roles (auditoría 0.2).
+    if (rol === 'superadmin') {
+      throw new BadRequestException({ message: 'Rol inválido.', error: 'ROLE_NOT_ALLOWED' });
+    }
     const limites = await this.limites(companyId);
     const roles = limites?.roles;
     if (!roles || roles.length === 0) return; // sin restricción declarada

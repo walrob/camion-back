@@ -284,6 +284,51 @@ export class TenantRepository<T extends ObjectLiteral> extends Repository<T> {
     return super.countBy(companyId ? this.scopeWhere(where, companyId) : where);
   }
 
+  // exists, sum y compañía no pasan por find/count: sin estos overrides
+  // contaban o sumaban filas de todas las empresas (auditoría 2.8).
+
+  exists(options?: FindManyOptions<T>): Promise<boolean> {
+    const companyId = this.empresaActual();
+    return super.exists(companyId ? this.scopeOptions(options, companyId) : options);
+  }
+
+  existsBy(where: FindOptionsWhere<T> | FindOptionsWhere<T>[]): Promise<boolean> {
+    const companyId = this.empresaActual();
+    return super.existsBy(companyId ? this.scopeWhere(where, companyId) : where);
+  }
+
+  sum(
+    columnName: Parameters<Repository<T>['sum']>[0],
+    where?: FindOptionsWhere<T> | FindOptionsWhere<T>[],
+  ): Promise<number | null> {
+    const companyId = this.empresaActual();
+    return super.sum(columnName, companyId ? this.scopeWhere(where, companyId) : where);
+  }
+
+  average(
+    columnName: Parameters<Repository<T>['average']>[0],
+    where?: FindOptionsWhere<T> | FindOptionsWhere<T>[],
+  ): Promise<number | null> {
+    const companyId = this.empresaActual();
+    return super.average(columnName, companyId ? this.scopeWhere(where, companyId) : where);
+  }
+
+  minimum(
+    columnName: Parameters<Repository<T>['minimum']>[0],
+    where?: FindOptionsWhere<T> | FindOptionsWhere<T>[],
+  ): Promise<number | null> {
+    const companyId = this.empresaActual();
+    return super.minimum(columnName, companyId ? this.scopeWhere(where, companyId) : where);
+  }
+
+  maximum(
+    columnName: Parameters<Repository<T>['maximum']>[0],
+    where?: FindOptionsWhere<T> | FindOptionsWhere<T>[],
+  ): Promise<number | null> {
+    const companyId = this.empresaActual();
+    return super.maximum(columnName, companyId ? this.scopeWhere(where, companyId) : where);
+  }
+
   /**
    * Todo lo que se arma con query builder — incluido `paginateAndSearch`, que es
    * la base de casi todos los listados — queda filtrado sin tocar el código que
@@ -327,6 +372,32 @@ export class TenantRepository<T extends ObjectLiteral> extends Repository<T> {
     const companyId = this.empresaActual();
     return super.softDelete(
       companyId ? this.scopeCriteria(criteria, companyId) : criteria,
+    );
+  }
+
+  increment(
+    conditions: FindOptionsWhere<T>,
+    propertyPath: string,
+    value: number | string,
+  ): Promise<UpdateResult> {
+    const companyId = this.empresaActual();
+    return super.increment(
+      companyId ? this.scopeCriteria(conditions, companyId) : conditions,
+      propertyPath,
+      value,
+    );
+  }
+
+  decrement(
+    conditions: FindOptionsWhere<T>,
+    propertyPath: string,
+    value: number | string,
+  ): Promise<UpdateResult> {
+    const companyId = this.empresaActual();
+    return super.decrement(
+      companyId ? this.scopeCriteria(conditions, companyId) : conditions,
+      propertyPath,
+      value,
     );
   }
 

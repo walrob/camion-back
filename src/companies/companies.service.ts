@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import * as bcryptjs from 'bcryptjs';
+import { assertNewPassword } from 'src/auth/password-policy.util';
 import { Company } from './entities/company.entity';
 import { Plan } from 'src/plans/entities/plan.entity';
 import { User } from 'src/users/entities/user.entity';
@@ -57,6 +58,8 @@ export class CompaniesService {
     adminEmail: string;
   }> {
     return runAsSystem(async () => {
+      await assertNewPassword(dto.adminPassword, dto.adminEmail);
+
       // El email es único global (decisión D1): se chequea antes de abrir la
       // transacción para devolver un 409 claro en lugar de un error de índice.
       const existente = await this.dataSource

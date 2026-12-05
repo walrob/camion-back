@@ -5,12 +5,18 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import * as sharp from 'sharp';
+import * as sharpModule from 'sharp';
 import { Attachment } from './entities/attachment.entity';
 import { AttachmentKind } from 'src/common/enums/attachmentKind.enum';
 import { StorageService } from 'src/common/storage/storage.service';
 import { LimitsService } from 'src/plans/limits.service';
 import { getCurrentCompanyId } from 'src/common/tenant/tenant-context';
+
+/**
+ * sharp 0.35 publica tipos ESM (export default) pero en CommonJS `require`
+ * devuelve la función directamente: el namespace import es la función.
+ */
+const sharp = sharpModule as unknown as typeof sharpModule.default;
 
 @Injectable()
 export class AttachmentsService {
@@ -71,6 +77,8 @@ export class AttachmentsService {
     const s3Key = await this.storageService.uploadFile(
       file,
       `attachments/${entityType}`,
+      // Fotos, firmas, audios y videos de incidentes y checklists.
+      'evidencia',
     );
 
     const attachment = this.attachmentsRepository.create({

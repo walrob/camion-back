@@ -33,3 +33,15 @@ export const ROLE_LABELS: Record<Role, string> = {
   [Role.HR]: 'Recursos Humanos',
   [Role.AUDITOR]: 'Auditoría',
 };
+
+/**
+ * Roles que se pueden asignar dentro de una empresa: todos menos SUPERADMIN.
+ *
+ * Los DTOs que reciben un rol (crear usuario, invitar, dar acceso desde RRHH)
+ * validan contra esta lista y no contra `Role`: si no, un administrador de
+ * empresa podía crear un superadmin en cuanto un plan quedara sin lista de
+ * roles (auditoría 0.2).
+ */
+export const COMPANY_ROLES: Role[] = Object.values(Role).filter(
+  (r) => r !== Role.SUPERADMIN,
+);
