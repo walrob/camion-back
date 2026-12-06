@@ -65,7 +65,7 @@ jobs:
       # para no mezclarse con las AWS_* que el deploy escribe en el .env.
       - name: Credenciales de AWS para abrir el SSH
         id: aws_ssh
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::520941608915:role/github-deploy-ssh
           aws-region: sa-east-1
